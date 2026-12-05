@@ -2,6 +2,7 @@ package com.oculus.ocms.library.provider;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -148,6 +149,41 @@ public final class InstalledApps {
         }
     }
 
+    /**
+     * Explicit label of the app's launcher or VR activity, or null. Many store apps label
+     * only that activity, so getApplicationLabel() falls back to the package name.
+     */
+    private static String activityLabel(PackageManager pm, String pkg) {
+        String[] cats = { Intent.CATEGORY_LAUNCHER, VR_CATEGORY };
+        for (String cat : cats) {
+            try {
+                List<ResolveInfo> ris = pm.queryIntentActivities(
+                        new Intent(Intent.ACTION_MAIN).addCategory(cat).setPackage(pkg), 0);
+                if (ris == null) {
+                    continue;
+                }
+                for (ResolveInfo ri : ris) {
+                    ActivityInfo a = ri.activityInfo;
+                    if (a == null) {
+                        continue;
+                    }
+                    CharSequence l = a.nonLocalizedLabel;
+                    if (l == null && a.labelRes != 0) {
+                        l = pm.getText(pkg, a.labelRes, a.applicationInfo);
+                    }
+                    if (l != null) {
+                        String t = l.toString().trim();
+                        if (!t.isEmpty() && !t.equals(pkg)) {
+                            return t;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
     /** Adds one row; returns the icon bytes it spent (0 when withIcon is false). */
     private static int addApp(MatrixCursor c, PackageManager pm, String pkg, boolean withIcon)
             throws Exception {
@@ -158,6 +194,12 @@ public final class InstalledApps {
             CharSequence l = pm.getApplicationLabel(ai);
             if (l != null) {
                 label = l.toString();
+            }
+        }
+        if (label.trim().isEmpty() || label.equals(pkg)) {
+            String a = activityLabel(pm, pkg);
+            if (a != null) {
+                label = a;
             }
         }
         long versionCode = pi.versionCode;
